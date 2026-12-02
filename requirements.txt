@@ -1,0 +1,10 @@
+# Notebooks + on-prem kit (pin scikit-learn to the version your saved models were trained with)
+scikit-learn==1.6.1
+numpy
+pandas
+pyarrow
+joblib
+matplotlib
+nfstream          # live capture / pcap -> flows (Linux; capture needs root)
+streamlit         # dashboard
+remotezip         # notebook 05: stream a zip without full download

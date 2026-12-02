@@ -1,0 +1,9 @@
+# Pin scikit-learn to the version printed in your model .json files (models are pickled; versions must match)
+scikit-learn
+numpy
+pandas
+pyarrow
+joblib
+nfstream          # live capture / pcap -> flows (Linux; live capture needs root)
+streamlit         # dashboard
+# anthropic       # optional: LLM advisor API mode (needs a Console API key; a Pro plan does not include API usage)

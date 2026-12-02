@@ -1,0 +1,214 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Few-Shot On-Premise Site Adaptation of Conventional ML\\ for IoT Attack Detection via Weight Editing}
+
+\author{%
+\IEEEauthorblockN{Syed Mashiur Rahman, Safiul Karim, Kafi, Anika}
+\IEEEauthorblockA{\textit{PROG 301 Research Team}\\
+\textit{Department / University (edit before submission)}\\
+email@domain (edit)}
+}
+
+\maketitle
+
+\begin{abstract}
+Conventional machine-learning intrusion detectors trained on one flow
+corpus degrade sharply when deployed on a different network, mostly by
+raising false alarms on unfamiliar benign traffic. Retraining per site is
+costly and, for privacy reasons, the raw traffic often cannot leave the
+premises. We study whether a model can be adapted to a new site from a
+2--5 minute labelled capture \emph{without retraining}, by editing its
+weights locally. Using the CyberFlowIoT-GICAP corpus for training and
+both the Gotham~2025 dataset and a purpose-built isolated virtual lab for
+deployment, we show that a targeted decision-tree ``patch-split'' edit
+raises balanced accuracy on a new site while leaving the original-site
+accuracy unchanged, and that the whole procedure runs on-premise with only
+aggregate metrics leaving the machine. In a live lab, editing lifted
+balanced accuracy from 65.2\% to 99.7\% on the captured traffic. All
+results are exploratory and reported with their limitations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+IoT security, intrusion detection, domain adaptation, model editing,
+flow features, privacy-preserving ML.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Flow-based detectors learn to separate attack from benign traffic from
+statistics of network flows. A model that scores well on its training
+corpus frequently fails on a new network, because benign traffic there
+differs from what it saw. Full retraining needs labelled data and, for a
+company, exporting raw packets to a cloud service is often unacceptable.
+
+We ask a narrow, practical question: can a short labelled capture from a
+new site adapt an existing model \emph{without retraining and without data
+leaving the site}? Inspired by recent discussion of treating network
+weights as an editable program~\cite{wsp}, we edit only the parts of a
+trained model that are wrong on the site capture, keeping everything else.
+Our contribution is (i) a leakage-audited baseline on a large IoT flow
+corpus, (ii) two weight-edit operators with a safety guard that rejects
+edits which harm the original site, and (iii) a live validation in an
+isolated lab where packets never leave the sensor host. Every finding is
+exploratory.
+
+\section{Dataset and Evaluation Protocol}
+Training uses CyberFlowIoT-GICAP~\cite{gicap}: 3{,}617{,}388 bidirectional
+flows over 164 captures, with a binary label and eight attack families.
+Each flow is described by 57 Tier-1 statistics (packet and byte counts,
+sizes, inter-arrival times, TCP-flag counts in both directions); absolute
+timestamps, addresses and identifiers are excluded to avoid capture
+leakage (a timestamp-only tree reached PR-AUC 0.958 on a random split and
+0.065 under a temporal cutoff, confirming the leak).
+
+An audit found that 92.3\% of flows share an identical 57-value vector
+with another flow, and 911 duplicate groups hold both labels. A lookup
+``oracle'' on identical vectors therefore caps achievable performance at
+recall 0.952, false-positive rate (FPR) 0.088 and precision 0.736; for
+DNS and ARP the per-family ceiling is far lower (0.061 and 0.441), i.e.\
+their label is not recoverable from these features. We evaluate three
+splits: \texttt{random\_row} (a baseline only), \texttt{unseen\_capture}
+(no capture shared between train and test), and \texttt{temporal\_dec15}
+(train precedes a cutoff). Because the temporal cutoff also separates
+attack families, it measures cross-family generalisation, not pure time
+drift. The primary metric is threshold-free PR-AUC, reported beside the
+prevalence-matched dummy; recall, FPR and accuracy use a fixed 0.5
+threshold that is never tuned on test.
+
+\section{Baseline Models}
+We trained five conventional baselines with hyper-parameters fixed before
+any result: a balanced logistic regression, a decision tree, a random
+forest, and (post-hoc) a histogram gradient-boosting model and a small
+multilayer perceptron. Table~\ref{tab:baseline} reports PR-AUC. On
+\texttt{random\_row} and \texttt{unseen\_capture} every model sits at the
+feature ceiling and differs by at most 0.02; the single tree and the MLP
+do not beat the forest. Only the cross-family split separates the models,
+and all remain far below their in-distribution scores. We therefore adopt
+the random forest as the reference detector. These results indicate the
+limit is the features and labels, not model capacity.
+
+\begin{table}[t]
+\caption{Baseline test PR-AUC (dummy = prevalence). Forest is the
+reference model. Exploratory, one split draw.}
+\label{tab:baseline}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Split & Dummy & Forest & Best other \\
+\midrule
+\texttt{random\_row} (baseline) & 0.205 & 0.836 & 0.836 (hgb) \\
+\texttt{unseen\_capture}        & 0.090 & 0.919 & 0.919 (hgb) \\
+\texttt{temporal\_dec15}        & 0.065 & \textbf{0.597} & 0.461 (logreg) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Site Adaptation by Weight Editing}
+Adaptation uses a short labelled capture from the target site: a
+\emph{baseline} window (all benign) and, optionally, a \emph{pentest}
+window in which flows to/from an authorised attacker address are attack.
+No base model is retrained. We evaluate three edit operators:
+\emph{A2b}, which rewrites forest leaf probabilities from the benign
+capture only; \emph{A3b}, a targeted patch-split that, inside each leaf
+whose capture majority disagrees with the leaf, adds one depth-1 split
+separating new-site flows from a held-out sample of the original training
+flows, so only the new-site side changes; and \emph{M-A3}, which rewrites
+an MLP's output layer from the capture plus a rehearsal sample. A guard
+accepts an edit only if a time-held-out part of the capture does not get
+worse and balanced accuracy on the original-site reference sample drops by
+at most 0.01.
+
+On the Gotham~2025 corpus~\cite{gotham}, a leave-one-device-out study
+(four edit devices) showed A3b never harmed the original site
+(GICAP balanced accuracy $0.9197$--$0.9198$ vs.\ $0.9198$ for the
+original) while raising new-site balanced accuracy from a mean of
+0.740 to 0.844; simply retraining on the same short capture collapsed on
+the original site. Gains appeared only for attack types present in the
+capture, matching the premise that an edit can only remove obstacles it is
+shown.
+
+\section{Live-Lab Validation}
+We built an isolated lab in VirtualBox: a web/MQTT server, two benign
+client generators, an authorised attacker host, and a sensor host running
+the detector on the mirrored internal network. Raw packets and per-flow
+features never leave the sensor; only aggregate metrics may be exported.
+Benign traffic was browsing and MQTT; attacks were standard
+reconnaissance and flooding tools run against the server during a labelled
+pentest window.
+
+On benign-only lab traffic the original GICAP forest raised alerts on the
+majority of flows, confirming the cross-site false-alarm problem.
+Table~\ref{tab:live} compares every model version on the \emph{same}
+captured and labelled flows (83 benign, 3{,}937 attack). The original
+forest caught 97.8\% of attacks but was correct on only 32.5\% of benign
+flows (balanced accuracy 65.2\%). After an on-premise A3b edit from the
+site capture, benign-correct rose to 100\% with attack recall 99.3\%,
+lifting balanced accuracy to 99.7\%---with no change to the original-site
+model behaviour and no raw data leaving the host.
+
+\begin{table}[t]
+\caption{Live lab, before vs after weight editing, scored on the same
+labelled flows (83 benign, 3{,}937 attack). Exploratory.}
+\label{tab:live}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Model & Benign & Attack & Overall & Balanced \\
+\midrule
+Forest (original) & 32.5 & 97.8 & 96.4 & 65.2 \\
+MLP (original)    & 19.3 & 99.1 & 97.4 & 59.2 \\
+\textbf{Forest + A3b edit} & \textbf{100} & \textbf{99.3} & \textbf{99.3} & \textbf{99.7} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations}
+Results are exploratory. The lab traffic is emulated and in-distribution,
+so near-perfect post-edit scores are expected and do not imply field
+performance; the benign sample used here is small (83 flows). The Gotham
+study is an emulated testbed with shared attack scripts across devices, so
+it shows ``same-campaign, different-device'' adaptation, not new attacks
+or new time periods. Edits use one seed and one prior strength, labels
+come from an attacker-address rule, and an edited model or its patches may
+still leak coarse information about the site. Adaptation needs a sample of
+the original training data available locally. No confidence intervals were
+computed.
+
+\section{Conclusion}
+A trained IoT flow detector can be adapted to a new site from a 2--5 minute
+labelled capture by editing only the parts of the model that are wrong
+there, with a guard that preserves original-site accuracy and with raw
+traffic never leaving the premises. In a live lab this raised balanced
+accuracy from 65.2\% to 99.7\% without retraining. The gain is bounded by
+what the short capture contains, consistent with the view that weight
+editing removes obstacles rather than adding unseen abilities. Future work
+should test unseen attack families, multiple sites and seeds, and the
+privacy of the edited artifacts.
+
+\begin{thebibliography}{1}
+\bibitem{wsp} K.~Takehi, J.~Teoh, A.~Zhang, and O.~Khattab,
+``Weight-Space Programming,'' MIT CSAIL, blog post, Nov.\ 2026.
+\bibitem{gicap} A.~Mart\'{i}nez \textit{et al.}, ``CyberFlowIoT-GICAP: a
+bidirectional-flow IoT cyberattack dataset,'' \textit{Data in Brief},
+vol.~66, art.~112717, 2026, doi:10.1016/j.dib.2026.112717.
+\bibitem{gotham} ``Gotham Dataset 2025: a reproducible large-scale IoT
+network dataset for intrusion detection,'' Cardiff Univ.\ and Toshiba,
+Zenodo, rec.~14502760, 2025.
+\bibitem{nfstream} Z.~Aouini and A.~Pekar, ``NFStream: a flexible network
+data analysis framework,'' \textit{Computer Networks}, vol.~204, 2022.
+\bibitem{sklearn} F.~Pedregosa \textit{et al.}, ``Scikit-learn: machine
+learning in Python,'' \textit{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

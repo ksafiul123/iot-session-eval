@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv-tool/
+*.egg-info/
+
+# Data, models, captures — never commit (large / private / site-specific)
+*.parquet
+*.pcap
+*.joblib
+*.npz
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+kit_data/
+site_kit_assets/
+lab_dataset*.csv
+aggregate_metrics.json
+last_adaptation.json
+
+# LaTeX build
+*.aux
+*.bbl
+*.blg
+*.out
+*.synctex.gz
+paper/*.log
+paper/*.pdf
+
+# OS
+.DS_Store
